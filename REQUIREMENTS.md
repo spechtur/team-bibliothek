@@ -79,7 +79,7 @@ Nebenziel: Das Team soll nachvollziehen können, wie so ein Tool entsteht. Code 
 - **Hosting:** GitHub Pages (spechtur), öffentliches Repo – im Repo liegen keine Daten
 - **Backend:** Supabase, Region EU (Zürich falls verfügbar, sonst Frankfurt)
 - **Zugriffsschutz:** Ein gemeinsames Supabase-Auth-Konto für das Team; Row Level Security erlaubt Lesen/Schreiben nur für angemeldete Zugriffe
-- **ISBN-Daten:** Open Library API, Fallback Google Books API
+- **ISBN-Daten:** Google Books API, Fallback Open Library API
 - **Barcode-Scan:** muss auf iOS Safari laufen (dort fehlt die native BarcodeDetector-API) → Scanner-Bibliothek lokal im Repo
 - **Design:** PH-Bold (Davids Skill)
 - **Datenschutz:** Nur Vornamen bzw. Kürzel, keine E-Mails, keine sensiblen Daten. Ausleih-Infos, Notizen und Bewertungen sind für das ganze Team sichtbar. Weil alle dasselbe Login teilen, beruht die Namenswahl auf Vertrauen.

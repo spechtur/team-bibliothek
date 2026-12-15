@@ -19,7 +19,7 @@ Das Team soll beim Entstehen zuschauen können: Code einfach, gut kommentiert, k
 - **Backend:** Supabase (Postgres + Auth), Region EU
 - **Hosting:** GitHub Pages – Repo: github.com/spechtur/team-bibliothek (öffentlich)
 - **Deployment:** Push auf `main` → automatisch live
-- **ISBN-Lookup:** Open Library (`/isbn/{isbn}.json` bzw. `/api/books`), Fallback Google Books
+- **ISBN-Lookup:** zuerst Google Books (kennt mehr deutschsprachige Titel), Fallback Open Library (`/api/books`) – siehe `lookupIsbn()`
 - **Barcode:** native `BarcodeDetector` wo vorhanden, sonst eine Scanner-Bibliothek (z.B. zxing-wasm), **lokal im Repo unter `vendor/`**, kein CDN
 - **Supabase-Client:** `supabase-js` lokal unter `vendor/` oder direkte `fetch`-Aufrufe an die REST-API
 
