@@ -231,7 +231,14 @@ label.f>span{font-weight:800;text-transform:uppercase;letter-spacing:.12em;font-
         <label class="f grow"><span>ISBN</span><input type="text" id="e-isbn" inputmode="numeric" maxlength="20"></label>
       </div>
       <label class="f"><span>Gehört</span><select id="e-owner"></select></label>
-      <label class="f"><span>Cover-Bild (Adresse, optional)</span><input type="text" id="e-cover" maxlength="500"></label>
+      <div class="f"><span class="kicker">Cover</span>
+        <div class="row">
+          <label class="btn alt small" style="display:inline-flex;align-items:center">📷 Cover fotografieren
+            <input type="file" id="e-photo" accept="image/*" capture="environment" hidden></label>
+          <button type="button" class="btn ghost small" id="e-nocover">Cover entfernen</button>
+        </div>
+        <input type="text" id="e-cover" maxlength="500" placeholder="oder Bild-Adresse einfügen" style="margin-top:.4rem">
+      </div>
       <div class="f"><span class="kicker">Themen</span><div class="chips" id="e-tags"></div></div>
       <div class="dock">
         <button class="btn" type="submit" id="e-save">Speichern</button>
@@ -527,6 +534,24 @@ function openEdit(b, hint){
 }
 function renderEditCover(){ $('#edit-cover').innerHTML = coverHtml({title:$('#e-title').value, cover_url:$('#e-cover').value}, true); }
 $('#e-cover').addEventListener('change', renderEditCover);
+$('#e-nocover').addEventListener('click', ()=>{ $('#e-cover').value=''; renderEditCover(); });
+// Foto vom Cover: im Browser auf 500 px Breite verkleinern, dann in Supabase Storage ablegen
+$('#e-photo').addEventListener('change', async e=>{
+  const file=e.target.files[0]; e.target.value=''; if(!file) return;
+  toast('Foto wird hochgeladen …');
+  try{
+    const img=await createImageBitmap(file);
+    const scale=Math.min(1, 500/img.width);
+    const c=document.createElement('canvas'); c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82));
+    const path=`${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+    const { error } = await db.storage.from('covers').upload(path, blob, { contentType:'image/jpeg' });
+    if(error) throw error;
+    $('#e-cover').value = db.storage.from('covers').getPublicUrl(path).data.publicUrl;
+    renderEditCover(); toast('Cover gespeichert. Jetzt noch «Speichern» tippen.');
+  }catch(err){ fail(err,'Foto-Upload fehlgeschlagen'); }
+});
 function renderEditTags(){
   $('#e-tags').innerHTML = (S.tags.map(t=>`<button type="button" class="chip ${S.draft.tagIds.includes(t.id)?'on':''}" data-etag="${t.id}">${h(t.name)}</button>`).join('')||'<span class="serif muted">Noch keine Themen.</span>')
     + ` <button type="button" class="chip" data-etag="new">+ Neues Thema</button>`;
@@ -670,7 +695,8 @@ async function onCode(raw){
   }
   const meta=await lookupIsbn(isbn);
   stopScan();
-  openEdit({isbn, ...meta}, meta.title ? null : 'Nicht gefunden. Trag Titel und Autor:in bitte von Hand ein.');
+  openEdit({isbn, ...meta}, !meta.title ? 'Nicht gefunden. Trag Titel und Autor:in bitte von Hand ein.'
+    : !meta.cover_url ? 'Gefunden, aber ohne Cover. Du kannst es mit «Cover fotografieren» ergänzen.' : null);
 }
 
 // Buchdaten holen. Reihenfolge:
@@ -697,7 +723,7 @@ async function lookupIsbn(isbn){
         fill('year',(d.publish_date||'').match(/\d{4}/)?.[0]); fill('publisher',d.publishers?.[0]?.name); }
     }catch(e){ console.warn('OpenLibrary',e); }
   }
-  if(out.title) out.cover_url = await findCover(isbn);
+  if(out.title) out.cover_url = await findCover(isbn) || undefined;
   return out;
 }
 
@@ -722,11 +748,16 @@ async function lookupDnb(isbn){
 }
 
 // Cover suchen: zuerst Open Library (liefert 404, wenn es keins gibt), sonst Google-Books-Vorschaubild
-function imageExists(src){ return new Promise(res=>{ const i=new Image(); i.onload=()=>res(i.naturalWidth>10); i.onerror=()=>res(false); i.src=src; setTimeout(()=>res(false),5000); }); }
+// Hinweis: Das DNB-Portal liefert Cover nur nach einer Browser-Prüfung aus, darum ist es hier nicht nutzbar.
+function imageSize(src){ return new Promise(res=>{ const i=new Image(); i.onload=()=>res([i.naturalWidth,i.naturalHeight]); i.onerror=()=>res(null); i.src=src; setTimeout(()=>res(null),6000); }); }
 async function findCover(isbn){
   const ol=`https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
-  if(await imageExists(ol)) return ol;
-  return `https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=1`;
+  const a=await imageSize(ol); if(a && a[0]>10) return ol;
+  const gb=`https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=1`;
+  const b=await imageSize(gb);
+  // Google liefert statt eines Fehlers ein graues «image not available»-Bild in 128×170 Pixel
+  if(b && b[0]>10 && !(b[0]===128 && b[1]===170)) return gb;
+  return null;
 }
 
 // ---------- 5. Start ----------
