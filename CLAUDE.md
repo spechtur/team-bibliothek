@@ -19,7 +19,7 @@ Das Team soll beim Entstehen zuschauen können: Code einfach, gut kommentiert, k
 - **Backend:** Supabase (Postgres + Auth), Region EU
 - **Hosting:** GitHub Pages – Repo: github.com/spechtur/team-bibliothek (öffentlich)
 - **Deployment:** Push auf `main` → automatisch live
-- **ISBN-Lookup:** zuerst Google Books (kennt mehr deutschsprachige Titel), Fallback Open Library (`/api/books`) – siehe `lookupIsbn()`
+- **ISBN-Lookup:** zuerst DNB (SRU-Schnittstelle, `oai_dc`), dann Google Books (ohne API-Key oft Fehler 429), dann Open Library – siehe `lookupIsbn()`. Cover: Open Library, sonst Google-Books-Vorschaubild
 - **Barcode:** native `BarcodeDetector` wo vorhanden, sonst eine Scanner-Bibliothek (z.B. zxing-wasm), **lokal im Repo unter `vendor/`**, kein CDN
 - **Supabase-Client:** `supabase-js` lokal unter `vendor/` oder direkte `fetch`-Aufrufe an die REST-API
 
@@ -67,7 +67,7 @@ PH-Bold (siehe Skill `ph-bold`): ganzflächige PH-Farben, fette Sans-Versalien, 
 - iOS Safari hat keine `BarcodeDetector`-API → Fallback-Bibliothek zwingend
 - Kamera nur über HTTPS (GitHub Pages ok, lokal `localhost`)
 - Supabase-Gratisplan pausiert nach 7 Tagen Inaktivität → GitHub Action als wöchentlicher Wachhalter
-- Open Library kennt nicht alle deutschsprachigen Fachbücher → Google-Books-Fallback und manuelle Erfassung
+- Open Library kennt kaum deutschsprachige Fachbücher, Google Books ohne API-Key ist oft überlastet → DNB als Hauptquelle, manuelle Erfassung als Notnagel
 
 ---
 

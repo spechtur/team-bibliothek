@@ -29,7 +29,7 @@ Nebenziel: Das Team soll nachvollziehen können, wie so ein Tool entsteht. Code 
 | # | Feature | Akzeptanzkriterium |
 |---|---------|-------------------|
 | F1 | **Team-Login + Namenswahl** | Ohne Team-Passwort sind keine Daten sichtbar. Nach dem Login wählt man seinen Namen aus einer Liste; die Wahl wird auf dem Gerät gemerkt. |
-| F2 | **Erfassen per ISBN-Scan** | Barcode mit der Handykamera scannen → Titel, Autor:in, Jahr und Cover werden automatisch ausgefüllt (Open Library, Fallback Google Books). Man ergänzt nur noch «gehört» und optional Themen. Funktioniert auf iPhone (Safari) und Android (Chrome). |
+| F2 | **Erfassen per ISBN-Scan** | Barcode mit der Handykamera scannen → Titel, Autor:in, Jahr und Cover werden automatisch ausgefüllt (DNB, ergänzend Google Books und Open Library). Man ergänzt nur noch «gehört» und optional Themen. Funktioniert auf iPhone (Safari) und Android (Chrome). |
 | F3 | **Manuelle Erfassung** | Wird keine ISBN gefunden oder hat das Buch keinen Barcode, kann man Titel/Autor:in von Hand eintragen. |
 | F4 | **Gehört wem** | Jedes Exemplar hat eine Besitzerin / einen Besitzer aus der Teamliste. |
 | F5 | **Stöbern & Suchen** | Volltextsuche über Titel, Autor:in, Notizen; Filter nach Thema/Tag und Status («im Regal» / «ausgeliehen»). Ergebnis erscheint ohne Seitenneuladen. |
@@ -79,7 +79,7 @@ Nebenziel: Das Team soll nachvollziehen können, wie so ein Tool entsteht. Code 
 - **Hosting:** GitHub Pages (spechtur), öffentliches Repo – im Repo liegen keine Daten
 - **Backend:** Supabase, Region EU (Zürich falls verfügbar, sonst Frankfurt)
 - **Zugriffsschutz:** Ein gemeinsames Supabase-Auth-Konto für das Team; Row Level Security erlaubt Lesen/Schreiben nur für angemeldete Zugriffe
-- **ISBN-Daten:** Google Books API, Fallback Open Library API
+- **ISBN-Daten:** Deutsche Nationalbibliothek (DNB), ergänzend Google Books und Open Library
 - **Barcode-Scan:** muss auf iOS Safari laufen (dort fehlt die native BarcodeDetector-API) → Scanner-Bibliothek lokal im Repo
 - **Design:** PH-Bold (Davids Skill)
 - **Datenschutz:** Nur Vornamen bzw. Kürzel, keine E-Mails, keine sensiblen Daten. Ausleih-Infos, Notizen und Bewertungen sind für das ganze Team sichtbar. Weil alle dasselbe Login teilen, beruht die Namenswahl auf Vertrauen.

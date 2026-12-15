@@ -627,14 +627,17 @@ function normIsbn(raw){
   return null;
 }
 
-let scanStop=null, scanBusy=false;
+let scanStop=null, scanBusy=false, scanHintTimer;
 async function startScan(){
   $('#scan-msg').textContent=''; $('#isbn-in').value=''; scanBusy=false;
+  // Nach 12 Sekunden ohne Treffer einen Tipp zeigen
+  clearTimeout(scanHintTimer);
+  scanHintTimer=setTimeout(()=>{ if(!scanBusy) $('#scan-msg').textContent='Klappt es nicht? Buch etwas weiter weg halten (ca. 15 cm), auf gutes Licht achten, oder die ISBN unten eintippen.'; },12000);
   const video=$('#video');
   try{
     // Android/Chrome: eingebauter Barcode-Leser (schnell). iPhone/Safari: ZXing-Bibliothek.
     if('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('ean_13')){
-      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
       video.srcObject=stream; await video.play();
       const det=new BarcodeDetector({formats:['ean_13']}); let alive=true;
       scanStop=()=>{ alive=false; stream.getTracks().forEach(t=>t.stop()); video.srcObject=null; };
@@ -643,14 +646,14 @@ async function startScan(){
       const hints=new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13]]]);
       const reader=new ZXing.BrowserMultiFormatReader(hints, 300);
       scanStop=()=>reader.reset();
-      await reader.decodeFromConstraints({video:{facingMode:'environment'}}, video, res=>{ if(res) onCode(res.getText()); });
+      await reader.decodeFromConstraints({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}}, video, res=>{ if(res) onCode(res.getText()); });
     }
   }catch(err){
     console.warn(err);
     $('#scan-msg').textContent='Die Kamera ist nicht verfügbar (Erlaubnis verweigert?). Du kannst die ISBN unten eintippen.';
   }
 }
-function stopScan(){ if(scanStop){ try{scanStop();}catch(_){} scanStop=null; } }
+function stopScan(){ clearTimeout(scanHintTimer); if(scanStop){ try{scanStop();}catch(_){} scanStop=null; } }
 $('#go-scan').addEventListener('click', ()=>{ show('s-scan'); startScan(); });
 $('#isbn-form').addEventListener('submit', e=>{ e.preventDefault(); const v=$('#isbn-in').value; if(!normIsbn(v)) return toast('Das sieht nicht nach einer gültigen ISBN aus.'); onCode(v); });
 
@@ -670,26 +673,60 @@ async function onCode(raw){
   openEdit({isbn, ...meta}, meta.title ? null : 'Nicht gefunden. Trag Titel und Autor:in bitte von Hand ein.');
 }
 
-// Buchdaten holen: zuerst Google Books (kennt viele deutschsprachige Titel), dann Open Library
+// Buchdaten holen. Reihenfolge:
+// 1. Deutsche Nationalbibliothek (DNB): kennt praktisch alle deutschsprachigen Fachbücher, frei nutzbar
+// 2. Google Books: ohne eigenen API-Schlüssel oft überlastet (Fehler 429), darum nur als Ergänzung
+// 3. Open Library: gut für englische Titel
 async function lookupIsbn(isbn){
   const out={};
-  try{
-    const r=await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`); const j=await r.json();
-    const v=j.items?.[0]?.volumeInfo;
-    if(v){ out.title=[v.title,v.subtitle].filter(Boolean).join(' – '); out.authors=v.authors?.join(', ');
-      out.year=v.publishedDate?.slice(0,4); out.publisher=v.publisher;
-      const img=v.imageLinks?.thumbnail||v.imageLinks?.smallThumbnail; if(img) out.cover_url=img.replace(/^http:/,'https:'); }
-  }catch(_){}
-  if(!out.title || !out.cover_url){
+  const fill=(k,v)=>{ if(v && !out[k]) out[k]=v; };
+  try{ const d=await lookupDnb(isbn); Object.entries(d).forEach(([k,v])=>fill(k,v)); }catch(e){ console.warn('DNB',e); }
+  if(!out.title){
     try{
-      const r=await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`); const j=await r.json();
-      const d=j['ISBN:'+isbn];
-      if(d){ out.title ||= [d.title,d.subtitle].filter(Boolean).join(' – '); out.authors ||= d.authors?.map(a=>a.name).join(', ');
-        out.year ||= (d.publish_date||'').match(/\d{4}/)?.[0]; out.publisher ||= d.publishers?.[0]?.name;
-        out.cover_url ||= d.cover?.medium; }
-    }catch(_){}
+      const j=await (await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`)).json();
+      const v=j.items?.[0]?.volumeInfo;
+      if(v){ fill('title',[v.title,v.subtitle].filter(Boolean).join(' – ')); fill('authors',v.authors?.join(', '));
+        fill('year',v.publishedDate?.slice(0,4)); fill('publisher',v.publisher); }
+    }catch(e){ console.warn('Google',e); }
   }
+  if(!out.title){
+    try{
+      const j=await (await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`)).json();
+      const d=j['ISBN:'+isbn];
+      if(d){ fill('title',[d.title,d.subtitle].filter(Boolean).join(' – ')); fill('authors',d.authors?.map(a=>a.name).join(', '));
+        fill('year',(d.publish_date||'').match(/\d{4}/)?.[0]); fill('publisher',d.publishers?.[0]?.name); }
+    }catch(e){ console.warn('OpenLibrary',e); }
+  }
+  if(out.title) out.cover_url = await findCover(isbn);
   return out;
+}
+
+// DNB-Katalog (SRU-Schnittstelle, Dublin-Core-Format) abfragen und aufbereiten
+async function lookupDnb(isbn){
+  const url=`https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=num%3D${isbn}&recordSchema=oai_dc&maximumRecords=1`;
+  const xml=new DOMParser().parseFromString(await (await fetch(url)).text(),'text/xml');
+  const rec=xml.getElementsByTagNameNS('*','dc')[0]; if(!rec) return {};
+  const all=tag=>[...rec.getElementsByTagNameNS('*',tag)].map(n=>n.textContent.trim());
+  // Titel: "Haupttitel : Untertitel / Verantwortliche" → "Haupttitel – Untertitel"
+  const [titlePart, resp] = (all('title')[0]||'').split(' / ');
+  const title = titlePart.replace(/^\[[^\]]*\]\s*;\s*/,'').split(' : ').map(x=>x.trim()).filter(Boolean).join(' – ');
+  // Personen: "Rosa, Hartmut [Verfasser]" → "Hartmut Rosa", Herausgeber:innen mit "(Hrsg.)"
+  const people = all('creator').concat(all('contributor')).map(c=>{
+    const m=c.match(/^(.*?)\s*\[(.*)\]$/); const name=(m?m[1]:c).split(', ').reverse().join(' '); const role=m?m[2]:'Verfasser';
+    if(/Verfasser(?! eines)|Autor/.test(role)) return name;
+    if(/Herausgeber/.test(role)) return name+' (Hrsg.)';
+    return null;
+  }).filter(Boolean);
+  const publisher = all('publisher').map(p=>p.split(' : ')[1]).find(Boolean) || all('publisher')[0];
+  return { title, authors: people.join(', ') || resp || null, year: all('date')[0]?.match(/\d{4}/)?.[0], publisher };
+}
+
+// Cover suchen: zuerst Open Library (liefert 404, wenn es keins gibt), sonst Google-Books-Vorschaubild
+function imageExists(src){ return new Promise(res=>{ const i=new Image(); i.onload=()=>res(i.naturalWidth>10); i.onerror=()=>res(false); i.src=src; setTimeout(()=>res(false),5000); }); }
+async function findCover(isbn){
+  const ol=`https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
+  if(await imageExists(ol)) return ol;
+  return `https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=1`;
 }
 
 // ---------- 5. Start ----------

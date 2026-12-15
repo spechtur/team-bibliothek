@@ -17,7 +17,7 @@ Unsere gemeinsame Fachbibliothek im Büro: Was steht im Regal, wem gehört es, u
 | Oberfläche | Eine einzige HTML-Datei mit CSS und JavaScript, ohne Framework | `index.html` |
 | Datenbank | Supabase (Postgres) in der Region Zürich | Tabellen siehe `supabase/migrations/` |
 | Zugriffsschutz | Ohne Team-Passwort liefert die Datenbank nichts (Row Level Security) | `supabase/migrations/002_nur_team_konto.sql` |
-| Buchdaten | Google Books, Fallback Open Library | `lookupIsbn()` in `index.html` |
+| Buchdaten | Deutsche Nationalbibliothek, ergänzend Google Books und Open Library | `lookupIsbn()` in `index.html` |
 | Barcode | Android: eingebauter `BarcodeDetector`, iPhone: Bibliothek ZXing | `vendor/zxing.min.js` |
 | Hosting | GitHub Pages: jeder Push auf `main` ist automatisch live | – |
 | Wachhalter | GitHub Action pingt die Datenbank zweimal pro Woche, damit Supabase nicht pausiert | `.github/workflows/wachhalter.yml` |
